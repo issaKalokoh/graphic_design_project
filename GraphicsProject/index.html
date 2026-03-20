@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Procedural City Generator | L-Systems & Noise</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-panel: rgba(12, 14, 22, 0.92);
+      --bg-panel-border: rgba(120, 140, 200, 0.25);
+      --accent: #6b9fff;
+      --accent-hover: #8ab4ff;
+      --text: #e8ecf4;
+      --text-muted: #8a9ab8;
+      --input-bg: rgba(25, 30, 45, 0.9);
+      --success: #4ade80;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      overflow: hidden;
+      background: #050608;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+    }
+    canvas { display: block; outline: none; }
+    
+    /* Main UI Panel */
+    #ui-panel {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      background: var(--bg-panel);
+      border: 1px solid var(--bg-panel-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      color: var(--text);
+      font-size: 13px;
+      min-width: 260px;
+      max-width: 280px;
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow);
+      transition: transform 0.2s, opacity 0.2s;
+    }
+    #ui-panel:hover { border-color: rgba(120, 140, 200, 0.35); }
+    
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--bg-panel-border);
+    }
+    .panel-header h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-header h2 span { font-size: 20px; }
+    
+    .section-toggle {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 6px;
+      font-size: 16px;
+      transition: color 0.2s, background 0.2s;
+    }
+    .section-toggle:hover {
+      color: var(--accent);
+      background: rgba(107, 159, 255, 0.1);
+    }
+    
+    .control-group {
+      margin-bottom: 16px;
+    }
+    .control-group label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .control-group label .value {
+      color: var(--accent);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: var(--input-bg);
+      border-radius: 3px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), #5a8fef);
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(107, 159, 255, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      box-shadow: 0 2px 12px rgba(107, 159, 255, 0.5);
+    }
+    
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .btn {
+      flex: 1;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #4a7fe8, #3a6fd8);
+      color: white;
+      border-color: rgba(107, 159, 255, 0.4);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #5a8ff8, #4a7fe8);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(107, 159, 255, 0.3);
+    }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary.loading {
+      opacity: 0.8;
+      pointer-events: none;
+    }
+    .btn-primary.loading::after {
+      content: '';
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      margin-left: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    .btn-secondary {
+      background: var(--input-bg);
+      color: var(--text-muted);
+      border-color: var(--bg-panel-border);
+    }
+    .btn-secondary:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(107, 159, 255, 0.08);
+    }
+    
+    #stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--bg-panel-border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .stat-item {
+      background: var(--input-bg);
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      text-align: center;
+      border: 1px solid transparent;
+      transition: border-color 0.2s;
+    }
+    .stat-item:hover { border-color: var(--bg-panel-border); }
+    .stat-item .num {
+      display: block;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+    
+    /* Camera presets - bottom left */
+    #camera-presets {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      display: flex;
+      gap: 8px;
+      background: var(--bg-panel);
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      border: 1px solid var(--bg-panel-border);
+      backdrop-filter: blur(20px);
+      box-shadow: var(--shadow);
+    }
+    #camera-presets .preset-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--bg-panel-border);
+      background: var(--input-bg);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    #camera-presets .preset-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: rgba(107, 159, 255, 0.08);
+    }
+    #camera-presets .preset-btn.active {
+      background: rgba(107, 159, 255, 0.2);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    
+    /* Day/Night toggle - top right */
+    #theme-toggle {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      width: 52px;
+      height: 28px;
+      border-radius: 14px;
+      background: var(--input-bg);
+      border: 1px solid var(--bg-panel-border);
+      cursor: pointer;
+      padding: 3px;
+      transition: all 0.3s;
+      backdrop-filter: blur(20px);
+    }
+    #theme-toggle:hover { border-color: var(--accent); }
+    #theme-toggle .knob {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+      transition: transform 0.3s, background 0.3s;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    #theme-toggle.night .knob {
+      transform: translateX(24px);
+      background: linear-gradient(135deg, #64748b, #475569);
+    }
+    
+    /* Help tooltip - bottom right */
+    #help-btn {
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--bg-panel);
+      border: 1px solid var(--bg-panel-border);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(20px);
+      transition: all 0.2s;
+    }
+    #help-btn:hover {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    #help-tooltip {
+      position: absolute;
+      bottom: 80px;
+      right: 24px;
+      width: 220px;
+      padding: 14px 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--bg-panel-border);
+      border-radius: var(--radius);
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: all 0.2s;
+      backdrop-filter: blur(20px);
+    }
+    #help-btn:hover + #help-tooltip,
+    #help-tooltip:hover {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    
+    .live-badge {
+      font-size: 10px;
+      background: rgba(74, 222, 128, 0.2);
+      color: var(--success);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      margin-left: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  
+  <div id="ui-panel">
+    <div class="panel-header">
+      <h2><span>🏙️</span> City Generator</h2>
+      <button class="section-toggle" id="panel-toggle" title="Collapse">▼</button>
+    </div>
+    
+    <div class="panel-content">
+      <div class="control-group">
+        <label>L-System Iterations <span class="value" id="iter-val">3</span></label>
+        <input type="range" id="l-system-iterations" min="1" max="5" value="3">
+      </div>
+      <div class="control-group">
+        <label>Road Length <span class="value" id="road-val">25</span></label>
+        <input type="range" id="road-length" min="10" max="50" value="25">
+      </div>
+      <div class="control-group">
+        <label>Building Density <span class="value" id="density-val">0.7</span></label>
+        <input type="range" id="building-density" min="0.2" max="1" step="0.1" value="0.7">
+      </div>
+      <div class="control-group">
+        <label>Noise Scale <span class="value" id="noise-val">0.02</span></label>
+        <input type="range" id="noise-scale" min="0.005" max="0.05" step="0.005" value="0.02">
+      </div>
+      
+      <div class="btn-group">
+        <button class="btn btn-primary" id="regenerate">
+          Regenerate City
+        </button>
+        <button class="btn btn-secondary" id="live-toggle" title="Toggle live update">
+          Live <span class="live-badge">OFF</span>
+        </button>
+      </div>
+      
+      <div id="stats">
+        <div class="stat-item">Roads <span class="num" id="road-count">0</span></div>
+        <div class="stat-item">Buildings <span class="num" id="building-count">0</span></div>
+      </div>
+    </div>
+  </div>
+  
+  <div id="camera-presets">
+    <button class="preset-btn active" data-preset="default" title="Default view">📐</button>
+    <button class="preset-btn" data-preset="top" title="Top-down">⬇</button>
+    <button class="preset-btn" data-preset="iso" title="Isometric">📦</button>
+    <button class="preset-btn" data-preset="close" title="Close-up">🔍</button>
+  </div>
+  
+  <button id="theme-toggle" title="Toggle day/night">
+    <span class="knob"></span>
+  </button>
+  
+  <button id="help-btn" title="Controls">?</button>
+  <div id="help-tooltip">
+    <strong>Controls</strong><br>
+    Drag: Rotate view<br>
+    Scroll: Zoom<br>
+    Right-drag: Pan<br>
+    R: Regenerate
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

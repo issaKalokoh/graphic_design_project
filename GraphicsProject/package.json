@@ -1,0 +1,22 @@
+{
+  "name": "procedural-city-generator",
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Procedural city generation using L-systems and noise - Graphics Design Exam Project",
+  "main": "index.html",
+  "scripts": {
+    "start": "npx serve . -p 3000",
+    "test": "node tests/validate.js",
+    "serve": "npx serve . -p 3000"
+  },
+  "keywords": [
+    "procedural-generation",
+    "l-systems",
+    "noise",
+    "three.js",
+    "city",
+    "graphics"
+  ],
+  "author": "",
+  "license": "MIT"
+}
